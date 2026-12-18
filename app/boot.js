@@ -1,9 +1,9 @@
 // Starts the in-browser ERP (service worker + database), then loads the web app, and adds the demo panel.
 (() => {
-  const C = window.CC_DEMO, BASE = C.base;
+  const C = window.CC_DEMO, BASE = C.base, HOME = C.home || BASE + "app/";
   const map = (u) => {
     if (typeof u !== "string" || !u.startsWith("/") || u.startsWith("//") || u.startsWith(BASE)) return u;
-    if (u === "/" || u.startsWith("/#")) return BASE + "app/" + u.slice(1);
+    if (u === "/" || u.startsWith("/#")) return HOME + u.slice(1);
     const [p, rest = ""] = u.split(/(?=[?#])/);
     if (/^\/(site|learn|forms\/blank)(\/|$)/.test(p) && !/\.[a-z0-9]{1,5}$/i.test(p) && !p.endsWith("/")) return BASE + p.slice(1) + "/" + rest;
     return BASE + u.slice(1);
@@ -76,10 +76,12 @@
     tab.onclick = () => toggle(body.hidden);
     box.querySelector(".ccd-reset").onclick = () => { if (confirm("Put back the original sample data? Everything you changed in this browser is lost.")) { say("Resetting…"); document.body.appendChild(cover); cover.classList.remove("ccd-done"); navigator.serviceWorker.controller.postMessage({ type: "cc-reset" }); } };
     document.body.appendChild(box);
-    fetch("/api/me").then((r) => { if (r.status === 401) toggle(true); });
+    fetch("/api/signed-in", { headers: localStorage.getItem("cc.token") ? { authorization: "Bearer " + localStorage.getItem("cc.token") } : {} }).then((r) => r.json()).then((s) => { if (!s.yes) toggle(true); }).catch(() => {});
   }
   async function signIn(login) {
-    await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ login, password: C.password }) });
+    const phone = /\/m\/$/.test(HOME); // the phone screens keep a sign-in token rather than a cookie
+    const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json", ...(phone ? { "X-Client": "app" } : {}) }, body: JSON.stringify({ login, password: C.password }) });
+    if (phone) { const j = await r.json().catch(() => ({})); if (j.token) localStorage.setItem("cc.token", j.token); }
     location.hash = "#/"; location.reload();
   }
 })();
